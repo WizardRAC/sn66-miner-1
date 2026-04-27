@@ -73,6 +73,8 @@ Use this when the task adds a **feature** plus **another** deliverable (words li
 5. **New npm dependency** — if you `import` a package, add it to `package.json` and update the lockfile if the repository tracks it (match lockfile format already in repo).
 6. **Strings and labels** — match **exact** UI copy the task requires (button labels, route segments). Case and punctuation often matter for overlap.
 7. **API and state** — mirror existing `api.get` / `api.post`, toast, and XP patterns from neighboring features; reuse the same error/success style.
+8. **Layout / loader file placement (Next.js)** — if the task asks for `ClientLayout` or a global loader, first open **`app/layout.tsx` (or `src/app/layout.tsx`)** and follow **existing import paths** (e.g. `components/ClientLayout` vs `app/ClientLayout`). Putting the same component on the wrong path tanks overlap when the reference edits one tree.
+9. **Dashboard *and* Settings (or any two named routes)** — if the criteria name **both** (navigation, CEFR labels, “settings page”, etc.), you must change **`.../settings/page.tsx` (or equivalent) *and* dashboard files**; editing only the dashboard is a common loss when the reference updates both.
 
 ## When instructions conflict
 
