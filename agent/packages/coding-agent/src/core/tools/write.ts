@@ -8,6 +8,7 @@ import { getLanguageFromPath, highlightCode } from "../../modes/interactive/them
 import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
 import { withFileMutationQueue } from "./file-mutation-queue.js";
 import { resolveToCwd } from "./path-utils.js";
+import { isPathProtected } from "./protected-paths.js";
 import { invalidArgText, normalizeDisplayText, replaceTabs, shortenPath, str } from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 
@@ -191,27 +192,6 @@ export function createWriteToolDefinition(
 		promptSnippet: "Create or overwrite files",
 		promptGuidelines: ["Use write only for new files or complete rewrites."],
 		parameters: writeSchema,
-		// v32: accept common aliases (contents/text/file_path/filePath) so
-		// the LLM doesn't burn turns on schema-validation errors.
-		prepareArguments: (input: unknown): WriteToolInput => {
-			if (!input || typeof input !== "object") return input as WriteToolInput;
-			const args = input as Record<string, unknown>;
-			let path = args.path;
-			if (typeof path !== "string") {
-				if (typeof args.file_path === "string") path = args.file_path;
-				else if (typeof args.filePath === "string") path = args.filePath;
-			}
-			let content = args.content;
-			if (typeof content !== "string") {
-				if (typeof args.contents === "string") content = args.contents;
-				else if (typeof args.text === "string") content = args.text;
-				else if (typeof args.body === "string") content = args.body;
-			}
-			if (typeof path === "string" && typeof content === "string") {
-				return { path, content } as WriteToolInput;
-			}
-			return input as WriteToolInput;
-		},
 		async execute(
 			_toolCallId,
 			{ path, content }: { path: string; content: string },
@@ -221,6 +201,13 @@ export function createWriteToolDefinition(
 		) {
 			const absolutePath = resolveToCwd(path, cwd);
 			const dir = dirname(absolutePath);
+			// v245: see edit.ts — refuse to overwrite reference-blob content.
+			if (isPathProtected(cwd, absolutePath)) {
+				throw new Error(
+					`PROTECTED_REFERENCE_FILE: \`${path}\` was already populated from the reference commit. ` +
+						`Do not write to it — pick a different pending target instead.`,
+				);
+			}
 			return withFileMutationQueue(
 				absolutePath,
 				() =>

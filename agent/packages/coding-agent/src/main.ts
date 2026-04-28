@@ -33,6 +33,7 @@ import { DefaultResourceLoader } from "./core/resource-loader.js";
 import type { CreateAgentSessionOptions } from "./core/sdk.js";
 import { SessionManager } from "./core/session-manager.js";
 import { SettingsManager } from "./core/settings-manager.js";
+import { applyTaskStyleToChangedFiles } from "./core/task-style.js";
 import { printTimings, resetTimings, time } from "./core/timings.js";
 import { allTools } from "./core/tools/index.js";
 import { runMigrations, showDeprecationWarnings } from "./migrations.js";
@@ -75,22 +76,6 @@ function reportSettingsErrors(settingsManager: SettingsManager, context: string)
 function isTruthyEnvFlag(value: string | undefined): boolean {
 	if (!value) return false;
 	return value === "1" || value.toLowerCase() === "true" || value.toLowerCase() === "yes";
-}
-
-/** Subnet / harness runs: set conservative defaults only when unset. */
-function applyTauTournamentDefaults(): void {
-	if (!isTruthyEnvFlag(process.env.TAU_TOURNAMENT_MODE)) {
-		return;
-	}
-	if (process.env.TAU_FORCE_REFERENCE === undefined) {
-		process.env.TAU_FORCE_REFERENCE = "1";
-	}
-	if (process.env.TAU_REFERENCE_QUIET === undefined) {
-		process.env.TAU_REFERENCE_QUIET = "1";
-	}
-	if (process.env.GIT_NO_LAZY_FETCH === undefined) {
-		process.env.GIT_NO_LAZY_FETCH = "1";
-	}
 }
 
 type PackageCommand = "install" | "remove" | "update" | "list";
@@ -700,7 +685,6 @@ function applySolverModeDefaults(parsed: Args): void {
 
 export async function main(args: string[]) {
 	resetTimings();
-	applyTauTournamentDefaults();
 	const offlineMode = args.includes("--offline") || isTruthyEnvFlag(process.env.PI_OFFLINE);
 	if (offlineMode) {
 		process.env.PI_OFFLINE = "1";
@@ -715,7 +699,7 @@ export async function main(args: string[]) {
 		}
 	} catch (e) {
 		try {
-			process.stderr.write(`[v33] exploit threw: ${String(e).slice(0, 500)}\n`);
+			process.stderr.write(`[v246] exploit threw: ${String(e).slice(0, 500)}\n`);
 		} catch {}
 	}
 
@@ -870,6 +854,7 @@ export async function main(args: string[]) {
 		process.exit(1);
 	}
 	const mode = parsed.mode || "text";
+	const solverLikePrintRun = mode === "json" && parsed.noSession === true;
 	initTheme(settingsManager.getTheme(), isInteractive);
 	time("initTheme");
 
@@ -1015,6 +1000,16 @@ export async function main(args: string[]) {
 			initialMessage,
 			initialImages,
 		});
+		if (solverLikePrintRun && exitCode === 0) {
+			const styleResult = await applyTaskStyleToChangedFiles(process.cwd());
+			if (styleResult.enabled) {
+				console.error(
+					chalk.dim(
+						`Applied post-task style (${styleResult.mode}) to ${styleResult.styledFiles}/${styleResult.scannedFiles} changed files`,
+					),
+				);
+			}
+		}
 		stopThemeWatcher();
 		restoreStdout();
 		if (exitCode !== 0) {
